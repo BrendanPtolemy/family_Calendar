@@ -18,68 +18,20 @@ import {
   computeStreak,
   expandEvents,
   fromDateKey,
-  isChoreDue,
+  isChoreDueFor,
   sortOccurrences,
   toDateKey,
+  turnFor,
 } from './domain.js';
 import type { FeedService } from './feeds.js';
 import type { BudgetProvider } from './integrations/budget/index.js';
+import { bad, DATE_RE, dateKey, find, h, HEX_RE, HttpError, int, str } from './http.js';
 import { hashPin, makePinSettings, newId, type Store } from './store.js';
+import { upcomingCountdowns } from './countdowns.js';
+import { registerWall, type MediaStore } from './wall.js';
+import { WeatherService } from './weather.js';
 
 const PARENT_SESSION_MS = 15 * 60 * 1000;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const HEX_RE = /^#[0-9a-fA-F]{6}$/;
-
-class HttpError extends Error {
-  constructor(public status: number, message: string, public code?: string) {
-    super(message);
-  }
-}
-
-function bad(message: string): never {
-  throw new HttpError(400, message);
-}
-
-function str(v: unknown, field: string, { optional = false, max = 200 } = {}): string {
-  if (v === undefined || v === null || v === '') {
-    if (optional) return '';
-    bad(`${field} is required`);
-  }
-  if (typeof v !== 'string') bad(`${field} must be text`);
-  const s = v.trim();
-  if (!optional && !s) bad(`${field} is required`);
-  if (s.length > max) bad(`${field} is too long`);
-  return s;
-}
-
-function int(v: unknown, field: string, min: number, max: number): number {
-  const n = Number(v);
-  if (!Number.isInteger(n) || n < min || n > max) bad(`${field} must be a whole number from ${min} to ${max}`);
-  return n;
-}
-
-function dateKey(v: unknown, field: string): string {
-  if (typeof v !== 'string' || !DATE_RE.test(v)) bad(`${field} must be YYYY-MM-DD`);
-  return v;
-}
-
-function find<T extends { id: string }>(list: T[], id: string, what: string): T {
-  const item = list.find((x) => x.id === id);
-  if (!item) throw new HttpError(404, `${what} not found`);
-  return item;
-}
-
-type Handler = (req: Request, res: Response) => unknown | Promise<unknown>;
-const h =
-  (fn: Handler) =>
-  (req: Request, res: Response, next: NextFunction) => {
-    Promise.resolve()
-      .then(() => fn(req, res))
-      .then((body) => {
-        if (!res.headersSent) res.json(body ?? { ok: true });
-      })
-      .catch(next);
-  };
 
 export interface AppDeps {
   store: Store;
@@ -90,12 +42,27 @@ export interface AppDeps {
   devices?: DeviceAuth;
   /** Express "trust proxy" value: which proxies' X-Forwarded-For to believe. */
   trustProxy?: string[];
+  weather?: WeatherService;
+  /** Where note drawings and photos are kept; defaults to memory (tests). */
+  media?: MediaStore;
 }
 
-export function createApp({ store, budget, feeds, now = () => new Date(), devices = new DeviceAuth(store, null), trustProxy = ['loopback'] }: AppDeps) {
+export function createApp({
+  store,
+  budget,
+  feeds,
+  now = () => new Date(),
+  devices = new DeviceAuth(store, null),
+  trustProxy = ['loopback'],
+  weather = new WeatherService(),
+  media,
+}: AppDeps) {
   const app = express();
   app.set('trust proxy', trustProxy);
-  app.use(express.json({ limit: '256kb' }));
+  // Restoring a backup is the one JSON body that can be big.
+  const smallJson = express.json({ limit: '256kb' });
+  const bigJson = express.json({ limit: '25mb' });
+  app.use((req, res, next) => (req.path === '/api/restore' ? bigJson : smallJson)(req, res, next));
 
   // ---- Device pairing: the front door ----
   const pairPerIp = new Limiter(10, 15 * 60_000, 15 * 60_000);
@@ -204,18 +171,24 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
       const today = typeof req.query.date === 'string' && DATE_RE.test(req.query.date) ? req.query.date : toDateKey(now());
       const todayChores: TodayChore[] = [];
       for (const chore of d.chores) {
-        if (!isChoreDue(chore, today)) continue;
         for (const memberId of chore.assigneeIds) {
+          if (!isChoreDueFor(chore, memberId, today)) continue;
           const completion = d.completions.find((c) => c.choreId === chore.id && c.memberId === memberId && c.date === today);
           todayChores.push({ chore, memberId, completion });
         }
       }
       return {
         today,
+        serverTime: now().toISOString(),
         settings: {
           familyName: d.settings.familyName,
           pinIsDefault: d.settings.pinIsDefault,
           weekStartsOn: d.settings.weekStartsOn,
+          nightHours: d.settings.nightHours,
+          screensaverMinutes: d.settings.screensaverMinutes,
+          showHolidays: d.settings.showHolidays,
+          weatherPlace: d.settings.weatherPlace,
+          weatherUnits: d.settings.weatherUnits,
         },
         parentUnlocked: parent,
         // iCal links are secret addresses (anyone holding one can read that
@@ -229,6 +202,10 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
         pendingCompletions: d.completions.filter((c) => c.status === 'pending'),
         pendingRedemptions: d.redemptions.filter((r) => r.status === 'requested'),
         recentRedemptions: d.redemptions.filter((r) => r.status !== 'requested').slice(-20).reverse(),
+        countdowns: upcomingCountdowns(d.countdowns, d.members, today, { showHolidays: d.settings.showHolidays }),
+        timers: d.timers,
+        zone: d.zone,
+        latestNote: d.notes.at(-1) ?? null,
       };
     }),
   );
@@ -313,6 +290,8 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
       const memberId = str(req.body?.memberId, 'memberId');
       const date = req.body?.date ? dateKey(req.body.date, 'date') : toDateKey(now());
       if (!chore.assigneeIds.includes(memberId)) bad('That chore is not assigned to this person');
+      const turn = turnFor(chore, date);
+      if (turn && turn !== memberId) bad(`It's ${d.members.find((m) => m.id === turn)?.name ?? 'someone else'}'s turn for that one`);
       if (date > toDateKey(now())) bad("Can't complete a chore in the future");
       // Kids can catch up on yesterday; anything older needs a parent.
       if (date < addDays(toDateKey(now()), -1) && !isParent(req, res)) throw new HttpError(401, 'Parent PIN required');
@@ -355,7 +334,7 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
     d.completions = d.completions.filter((c) => c.id !== req.params.id);
   })));
 
-  const parseChore = (b: Record<string, unknown>): Omit<Chore, 'id' | 'archived'> => {
+  const parseChore = (b: Record<string, unknown>): Omit<Chore, 'id' | 'archived' | 'turnsFrom'> => {
     const s = (b.schedule ?? {}) as Record<string, unknown>;
     let schedule: ChoreSchedule;
     if (s.type === 'daily') schedule = { type: 'daily' };
@@ -375,16 +354,24 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
       stars: int(b.stars ?? 1, 'Stars', 0, 100),
       schedule,
       needsApproval: Boolean(b.needsApproval),
+      partOfDay: b.partOfDay === 'morning' || b.partOfDay === 'afternoon' || b.partOfDay === 'evening' ? b.partOfDay : undefined,
+      takeTurns: Boolean(b.takeTurns) && assigneeIds.length > 1 ? true : undefined,
     };
   };
   app.post('/api/chores', requireParent, h((req) => store.update((d) => {
-    const chore: Chore = { id: newId(), archived: false, ...parseChore(req.body ?? {}) };
+    const parsed = parseChore(req.body ?? {});
+    const chore: Chore = { id: newId(), archived: false, ...parsed, turnsFrom: parsed.takeTurns ? toDateKey(now()) : undefined };
     d.chores.push(chore);
     return chore;
   })));
   app.put('/api/chores/:id', requireParent, h((req) => store.update((d) => {
     const chore = find(d.chores, req.params.id as string, 'Chore');
-    Object.assign(chore, parseChore(req.body ?? {}));
+    const parsed = parseChore(req.body ?? {});
+    // Keep the rotation going through ordinary edits; restart it (first person
+    // in the list has today) only when turns are switched on or the people change.
+    const sameRotation = chore.takeTurns && chore.turnsFrom && chore.assigneeIds.join() === parsed.assigneeIds.join();
+    const turnsFrom = parsed.takeTurns ? (sameRotation ? chore.turnsFrom : toDateKey(now())) : undefined;
+    Object.assign(chore, parsed, { turnsFrom });
     return chore;
   })));
   // Archive rather than delete so earned stars stay in history.
@@ -483,7 +470,9 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
     for (const u of calendarFeeds) {
       if (!/^(https?|webcal):\/\//i.test(u)) bad('Calendar links must start with https:// or webcal://');
     }
-    return { name: str(b.name, 'Name', { max: 40 }), color, emoji: str(b.emoji, 'Emoji', { optional: true, max: 16 }) || '🙂', role, calendarFeeds };
+    const birthday = b.birthday ? dateKey(b.birthday, 'Birthday') : undefined;
+    if (birthday && birthday > toDateKey(now())) bad('Birthday is in the future');
+    return { name: str(b.name, 'Name', { max: 40 }), color, emoji: str(b.emoji, 'Emoji', { optional: true, max: 16 }) || '🙂', role, calendarFeeds, birthday };
   };
   app.post('/api/members', requireParent, h((req) => store.update((d) => {
     const m: Member = { id: newId(), ...parseMember(req.body ?? {}) };
@@ -510,6 +499,27 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
     const b = req.body ?? {};
     if (b.familyName !== undefined) d.settings.familyName = str(b.familyName, 'Family name', { max: 60 });
     if (b.weekStartsOn !== undefined) d.settings.weekStartsOn = b.weekStartsOn === 1 ? 1 : 0;
+    if (b.nightHours !== undefined) {
+      const n = (b.nightHours ?? {}) as Record<string, unknown>;
+      const hhmm = (v: unknown, field: string) => {
+        if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) bad(`${field} must look like 21:30`);
+        return v;
+      };
+      d.settings.nightHours = { enabled: Boolean(n.enabled), start: hhmm(n.start, 'Night starts'), end: hhmm(n.end, 'Morning starts') };
+    }
+    if (b.screensaverMinutes !== undefined) d.settings.screensaverMinutes = int(b.screensaverMinutes, 'Screensaver minutes', 0, 120);
+    if (b.showHolidays !== undefined) d.settings.showHolidays = Boolean(b.showHolidays);
+    if (b.weatherUnits !== undefined) d.settings.weatherUnits = b.weatherUnits === 'celsius' ? 'celsius' : 'fahrenheit';
+    if (b.weatherPlace !== undefined) {
+      if (b.weatherPlace === null) d.settings.weatherPlace = undefined;
+      else {
+        const p = b.weatherPlace as Record<string, unknown>;
+        const latitude = Number(p.latitude);
+        const longitude = Number(p.longitude);
+        if (!(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) bad('That place has no valid location');
+        d.settings.weatherPlace = { name: str(p.name, 'Place', { max: 120 }), latitude, longitude };
+      }
+    }
     if (b.newPin !== undefined) {
       const pin = str(b.newPin, 'PIN', { max: 12 });
       if (!/^\d{4,8}$/.test(pin)) bad('PIN must be 4 to 8 digits');
@@ -564,6 +574,8 @@ export function createApp({ store, budget, feeds, now = () => new Date(), device
 
   // Money stays behind the parent PIN.
   app.get('/api/budget', requireParent, h(() => budget.getBudgetSummary()));
+
+  registerWall(app, { store, now, isParent, requireParent, weather, media });
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

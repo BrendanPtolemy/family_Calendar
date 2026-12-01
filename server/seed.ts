@@ -2,6 +2,7 @@
 // Everything here is editable from the Settings screen.
 
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
+import { isChoreDueFor } from './domain.js';
 import type { Data } from './store.js';
 import type { CalendarEvent, Chore, Meal, Reward } from '../shared/types.js';
 
@@ -22,8 +23,14 @@ export function buildSeed(now: Date): Data {
   const salt = randomBytes(16).toString('hex');
   const parent1 = { id: id(), name: 'Mom', color: '#e76f51', emoji: '🌻', role: 'parent' as const, calendarFeeds: [] };
   const parent2 = { id: id(), name: 'Dad', color: '#2a9d8f', emoji: '🌲', role: 'parent' as const, calendarFeeds: [] };
-  const kid1 = { id: id(), name: 'Ava', color: '#9b5de5', emoji: '🦄', role: 'kid' as const, calendarFeeds: [] };
-  const kid2 = { id: id(), name: 'Leo', color: '#f4a261', emoji: '🦖', role: 'kid' as const, calendarFeeds: [] };
+  const birthdayIn = (days: number, age: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setFullYear(d.getFullYear() - age);
+    return dateKey(d);
+  };
+  const kid1 = { id: id(), name: 'Ava', color: '#9b5de5', emoji: '🦄', role: 'kid' as const, calendarFeeds: [], birthday: birthdayIn(23, 9) };
+  const kid2 = { id: id(), name: 'Leo', color: '#f4a261', emoji: '🦖', role: 'kid' as const, calendarFeeds: [] as string[], birthday: birthdayIn(150, 6) };
   const kids = [kid1.id, kid2.id];
 
   // Seed around the current Sunday-start week (the default display setting).
@@ -62,10 +69,11 @@ export function buildSeed(now: Date): Data {
   });
 
   const chores: Chore[] = [
-    chore({ title: 'Make bed', emoji: '🛏️', assigneeIds: kids, stars: 1, schedule: { type: 'daily' } }),
+    chore({ title: 'Make bed', emoji: '🛏️', assigneeIds: kids, stars: 1, schedule: { type: 'daily' }, partOfDay: 'morning' }),
     chore({ title: 'Brush teeth (AM + PM)', emoji: '🪥', assigneeIds: kids, stars: 1, schedule: { type: 'daily' } }),
+    chore({ title: 'Clear the table', emoji: '🧽', assigneeIds: kids, stars: 1, schedule: { type: 'daily' }, partOfDay: 'evening', takeTurns: true, turnsFrom: day(0) }),
     chore({ title: 'Feed the dog', emoji: '🐶', assigneeIds: [kid1.id], stars: 2, schedule: { type: 'daily' } }),
-    chore({ title: 'Set the table', emoji: '🍽️', assigneeIds: [kid2.id], stars: 2, schedule: { type: 'daily' } }),
+    chore({ title: 'Set the table', emoji: '🍽️', assigneeIds: [kid2.id], stars: 2, schedule: { type: 'daily' }, partOfDay: 'evening' }),
     chore({ title: 'Homework done', emoji: '📚', assigneeIds: kids, stars: 3, schedule: { type: 'weekly', days: [1, 2, 3, 4] }, needsApproval: true }),
     chore({ title: 'Tidy bedroom', emoji: '🧸', assigneeIds: kids, stars: 3, schedule: { type: 'weekly', days: [6] }, needsApproval: true }),
     chore({ title: 'Take out recycling', emoji: '♻️', assigneeIds: [kid1.id], stars: 2, schedule: { type: 'weekly', days: [3] } }),
@@ -120,6 +128,7 @@ export function buildSeed(now: Date): Data {
     const key = dateKey(d);
     for (const c of chores.filter((c) => c.schedule.type === 'daily')) {
       for (const m of c.assigneeIds) {
+        if (!isChoreDueFor(c, m, key)) continue;
         completions.push({ id: id(), choreId: c.id, memberId: m, date: key, status: 'approved', stars: c.stars, at: d.toISOString() });
       }
     }
@@ -133,6 +142,10 @@ export function buildSeed(now: Date): Data {
       pinHash: createHash('sha256').update(`${salt}:1234`).digest('hex'),
       pinIsDefault: true,
       weekStartsOn: 0,
+      nightHours: { enabled: false, start: '21:30', end: '06:30' },
+      screensaverMinutes: 5,
+      showHolidays: true,
+      weatherUnits: 'fahrenheit',
     },
     members: [parent1, parent2, kid1, kid2],
     events,
@@ -143,5 +156,12 @@ export function buildSeed(now: Date): Data {
     screenUses: [],
     devices: [],
     sample: { meals, groceries },
+    countdowns: [
+      { id: id(), title: 'Beach trip', emoji: '🏖️', date: day(40), yearly: false },
+    ],
+    timers: [],
+    zone: null,
+    notes: [],
+    photos: [],
   };
 }

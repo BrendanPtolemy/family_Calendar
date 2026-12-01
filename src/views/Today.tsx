@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import type { EventOccurrence, GroceryItem, Meal } from '../../shared/types';
 import { get } from '../api';
 import { Avatar } from '../components/Avatar';
-import { ChoreCard, Progress } from '../components/ChoreCard';
+import { ChoreList, Progress } from '../components/ChoreCard';
 import { EventEditor } from '../components/EventEditor';
 import { addDays, occursOn } from '../dates';
 import { useFamily } from '../family';
+import { CountdownStrip } from '../wall';
 import { EventChip, useEvents } from './Calendar';
 
 export function TodayView({ go }: { go: (tab: string) => void }) {
@@ -43,6 +44,11 @@ export function TodayView({ go }: { go: (tab: string) => void }) {
           <span className="strip-label">Tomorrow</span>
           <span className="strip-value small">{tomorrow.length ? tomorrow.slice(0, 2).map((e) => e.title).join(', ') + (tomorrow.length > 2 ? ` +${tomorrow.length - 2}` : '') : 'Nothing yet'}</span>
         </button>
+        {state!.latestNote && (
+          <button className="card strip-card note-card" onClick={() => go('notes')} aria-label="Note board">
+            <img src={`/api/notes/${state!.latestNote.id}/image`} alt="Latest note" />
+          </button>
+        )}
         {pending > 0 && (
           <button className="card strip-card attention" onClick={() => go('rewards')}>
             <span className="strip-label">Waiting on a parent</span>
@@ -50,6 +56,8 @@ export function TodayView({ go }: { go: (tab: string) => void }) {
           </button>
         )}
       </div>
+
+      <CountdownStrip />
 
       {shared.length > 0 && (
         <div className="shared-events">
@@ -84,9 +92,7 @@ export function TodayView({ go }: { go: (tab: string) => void }) {
                 {evs.map((e) => (
                   <EventChip key={e.occurrenceId} ev={e} members={members} color={m.color} onClick={() => setEditing({ event: e })} />
                 ))}
-                {mine.map((t) => (
-                  <ChoreCard key={t.chore.id} item={t} color={m.color} />
-                ))}
+                <ChoreList items={mine} color={m.color} />
                 {!evs.length && !mine.length && <p className="empty">Free day ☀️</p>}
               </div>
             </section>

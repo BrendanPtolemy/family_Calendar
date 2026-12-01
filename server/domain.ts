@@ -44,6 +44,40 @@ export function isChoreDue(chore: Chore, dateKey: string): boolean {
   }
 }
 
+/** Due days d with from <= d < to. */
+function dueDaysBetween(chore: Chore, from: string, to: string): number {
+  const diff = Math.round((fromDateKey(to).getTime() - fromDateKey(from).getTime()) / 86_400_000);
+  if (diff <= 0) return 0;
+  const s = chore.schedule;
+  if (s.type === 'daily') return diff;
+  if (s.type === 'once') return s.date >= from && s.date < to ? 1 : 0;
+  const weeks = Math.floor(diff / 7);
+  let n = weeks * s.days.length;
+  const startDow = fromDateKey(from).getDay();
+  for (let i = 0; i < diff % 7; i++) if (s.days.includes((startDow + i) % 7)) n++;
+  return n;
+}
+
+/**
+ * For a "take turns" chore, whose turn it is on a due day. The first person in
+ * assigneeIds has the turnsFrom day, the next person the next due day, and so on.
+ * Undefined when the chore isn't a rotation (everyone assigned does it).
+ */
+export function turnFor(chore: Chore, dateKey: string): string | undefined {
+  const ids = chore.assigneeIds;
+  if (!chore.takeTurns || ids.length < 2) return undefined;
+  const anchor = chore.turnsFrom ?? dateKey;
+  const n = dateKey >= anchor ? dueDaysBetween(chore, anchor, dateKey) : -dueDaysBetween(chore, dateKey, anchor);
+  return ids[((n % ids.length) + ids.length) % ids.length];
+}
+
+/** Is this chore this person's to do on this day? */
+export function isChoreDueFor(chore: Chore, memberId: string, dateKey: string): boolean {
+  if (!chore.assigneeIds.includes(memberId) || !isChoreDue(chore, dateKey)) return false;
+  const turn = turnFor(chore, dateKey);
+  return turn === undefined || turn === memberId;
+}
+
 export function computeBalance(
   memberId: string,
   completions: ChoreCompletion[],
@@ -91,14 +125,14 @@ export function computeStreak(
   );
   const mine = chores.filter((c) => c.assigneeIds.includes(memberId));
   const dayComplete = (key: string) => {
-    const due = mine.filter((c) => isChoreDue(c, key));
+    const due = mine.filter((c) => isChoreDueFor(c, memberId, key));
     return due.length > 0 && due.every((c) => done.has(`${c.id}|${key}`));
   };
   let streak = 0;
   let key = todayKey;
   if (!dayComplete(key)) key = addDays(key, -1);
   for (let i = 0; i < maxDays; i++) {
-    const due = mine.some((c) => isChoreDue(c, key));
+    const due = mine.some((c) => isChoreDueFor(c, memberId, key));
     if (!due) {
       key = addDays(key, -1);
       continue; // days with nothing due don't break a streak

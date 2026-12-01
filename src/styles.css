@@ -52,7 +52,7 @@ h3 { font-size: 1.05rem; margin-bottom: 10px; }
 .badge { position: absolute; top: 6px; right: 14px; background: var(--danger); color: white; font-size: 0.7rem; font-weight: 700; border-radius: 10px; padding: 1px 6px; }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px 4px; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 14px 24px 4px; flex-wrap: wrap; }
 .clock { display: flex; align-items: baseline; gap: 14px; }
 .clock-time { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; }
 .clock-date { font-size: 1.15rem; color: var(--muted); font-weight: 600; }
@@ -89,7 +89,8 @@ textarea { resize: vertical; }
 .emoji-input { text-align: center; font-size: 1.4rem; }
 .row { display: flex; gap: 12px; align-items: flex-end; }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 44px; }
-.check input { width: 24px; height: 24px; min-height: 0; }
+.check input { width: 24px; height: 24px; min-height: 0; flex: none; }
+.turn-order { margin: -8px 0 0 34px; }
 .chips { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .avatar { display: inline-grid; place-items: center; border-radius: 50%; border: 3px solid; flex: none; line-height: 1; }
@@ -256,6 +257,82 @@ textarea { resize: vertical; }
 .feed-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .feed-url { font-weight: 600; }
 
+/* ---------- Top bar: weather + timers ---------- */
+.weather-chip { display: inline-flex; align-items: baseline; gap: 6px; border: 0; background: none; padding: 4px 8px; border-radius: 12px; }
+.weather-icon { font-size: 1.7rem; align-self: center; }
+.weather-temp { font-size: 1.6rem; font-weight: 800; }
+.weather-range { font-weight: 650; }
+.forecast { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.forecast-day { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--bg); border-radius: 14px; padding: 12px 8px; text-align: center; }
+.forecast-icon { font-size: 2.2rem; }
+.timers { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.timer-chip { display: inline-flex; align-items: center; gap: 6px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); border-radius: 999px; padding: 6px 14px; min-height: 44px; font-variant-numeric: tabular-nums; }
+.timer-chip strong { font-size: 1.15rem; }
+.timer-label { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timer-chip.done { border-color: var(--danger); background: var(--danger); color: white; animation: ring 0.8s ease-in-out infinite alternate; }
+@keyframes ring { from { transform: rotate(-2deg) scale(1); } to { transform: rotate(2deg) scale(1.05); } }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+
+/* ---------- Countdowns ---------- */
+.countdowns { display: flex; flex: none; gap: 10px; overflow-x: auto; padding-bottom: 2px; }
+.countdown { display: flex; align-items: center; gap: 10px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 8px 14px 8px 10px; box-shadow: var(--shadow); text-align: left; min-height: 56px; }
+.countdown.now { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--card)); }
+.countdown.add { border-style: dashed; box-shadow: none; background: transparent; }
+.countdown-emoji { font-size: 1.7rem; }
+.countdown-text { display: flex; flex-direction: column; line-height: 1.2; }
+.countdown-days { font-size: 1.05rem; }
+.countdown-title { font-size: 0.85rem; color: var(--muted); font-weight: 600; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Chore groups ---------- */
+.chore-group { display: flex; flex-direction: column; gap: 8px; }
+.chore-part { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 4px; }
+.chore-turn { font-size: 0.9rem; }
+
+/* ---------- Note board ---------- */
+.note-card { padding: 6px; align-items: center; justify-content: center; }
+.note-card img { max-height: 64px; max-width: 100%; border-radius: 8px; }
+.inks { display: flex; gap: 6px; }
+.inks .swatch { width: 38px; height: 38px; }
+.note-canvas { width: 100%; max-height: 62vh; aspect-ratio: 16 / 10; object-fit: contain; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); touch-action: none; background: #fffbea; cursor: crosshair; }
+.note-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.note-thumb { display: flex; flex-direction: column; gap: 6px; border: 0; background: none; padding: 0; text-align: left; }
+.note-thumb img { width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; box-shadow: var(--shadow); transform: rotate(-1deg); }
+
+/* ---------- Photos ---------- */
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.photo { position: relative; border: 0; padding: 0; background: var(--line); border-radius: 14px; overflow: hidden; aspect-ratio: 1; }
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-tag { position: absolute; left: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.6); color: white; font-size: 0.75rem; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+.on-this-day { border-color: var(--warn); }
+.lightbox { position: fixed; inset: 0; z-index: 55; background: rgba(10, 10, 14, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; }
+.lightbox img { max-width: 100%; max-height: calc(100% - 90px); border-radius: 12px; object-fit: contain; }
+.lightbox-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; color: white; }
+.lightbox-bar input { width: min(320px, 70vw); }
+
+/* ---------- Screensaver + night ---------- */
+.screensaver, .night { position: fixed; inset: 0; z-index: 45; cursor: pointer; }
+.screensaver { background: #000; }
+.slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 1.6s ease; }
+.slide.on { opacity: 1; animation: drift 14s ease-out both; }
+@keyframes drift { from { transform: scale(1.04); } to { transform: scale(1); } }
+.saver-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 40px 32px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); color: white; display: flex; flex-direction: column; gap: 6px; }
+.saver-line { display: flex; gap: 24px; font-size: 1.4rem; font-weight: 700; flex-wrap: wrap; }
+.saver-caption { display: flex; gap: 14px; font-size: 1.2rem; align-items: baseline; flex-wrap: wrap; }
+.big-clock { display: flex; flex-direction: column; }
+.big-time { font-size: clamp(3.5rem, 10vw, 7rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.big-date { font-size: clamp(1.1rem, 2.5vw, 1.8rem); font-weight: 650; opacity: 0.85; }
+.night { background: #000; color: #8a8496; display: grid; place-items: center; text-align: center; }
+.night .big-clock { opacity: 0.55; }
+
+/* ---------- Zone Mode ---------- */
+.zone { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; gap: 14px; padding: 18px 24px 24px; overflow-y: auto; }
+.zone-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.zone-title { font-size: 1.6rem; font-weight: 800; }
+.zone-time { flex: 1; text-align: center; font-size: clamp(2.4rem, 7vw, 4.5rem); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); }
+.zone-time.up { color: var(--danger); }
+.zone-bar { height: 12px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.zone-bar span { display: block; height: 100%; background: var(--accent); transition: width 0.5s linear; }
+
 /* ---------- Portrait tablets and phones ---------- */
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
@@ -276,6 +353,8 @@ textarea { resize: vertical; }
   .month-cell .event { display: none; }
   .row { flex-wrap: wrap; }
   .meal-grid { grid-template-columns: 84px repeat(7, 120px); }
+  .weather-range, .timer-label { display: none; }
+  .zone { padding: 12px 16px 16px; }
 }
 
 /* Pairing (unconnected device) */

@@ -2,17 +2,23 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type {
   ChoreCompletion,
   Chore,
+  KitchenTimer,
   Member,
   MemberBalance,
+  Note,
   Redemption,
   Reward,
   TodayChore,
+  UpcomingCountdown,
+  WallSettings,
+  ZoneSession,
 } from '../shared/types';
 import { get, onParentRequired, onUnpaired, post, setParentToken } from './api';
 
 export interface FamilyState {
   today: string;
-  settings: { familyName: string; pinIsDefault: boolean; weekStartsOn: 0 | 1 };
+  serverTime: string;
+  settings: { familyName: string; pinIsDefault: boolean; weekStartsOn: 0 | 1 } & WallSettings;
   parentUnlocked: boolean;
   members: Member[];
   chores: Chore[];
@@ -23,7 +29,15 @@ export interface FamilyState {
   pendingCompletions: ChoreCompletion[];
   pendingRedemptions: Redemption[];
   recentRedemptions: Redemption[];
+  countdowns: UpcomingCountdown[];
+  timers: KitchenTimer[];
+  zone: ZoneSession | null;
+  latestNote: Note | null;
 }
+
+/** Server clock minus this device's clock, so every screen's timers agree. */
+let clockOffset = 0;
+export const serverNow = () => Date.now() + clockOffset;
 
 interface Ctx {
   state: FamilyState | null;
@@ -59,7 +73,9 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
+      const sent = Date.now();
       const s = await get<FamilyState>('/state');
+      clockOffset = Date.parse(s.serverTime) - (sent + Date.now()) / 2;
       setState(s);
       setUnpaired(false);
       setError(null);
