@@ -10,6 +10,8 @@ export interface Member {
   role: Role;
   /** Subscribed calendar feeds (Google/iCloud/Outlook "secret iCal address"). */
   calendarFeeds: string[];
+  /** YYYY-MM-DD. Shows a birthday countdown on Today as it gets close. */
+  birthday?: string;
 }
 
 /** A paired phone/tablet/browser. The token itself is never stored, only its hash. */
@@ -60,6 +62,8 @@ export type ChoreSchedule =
   | { type: 'weekly'; days: number[] } // 0 = Sunday
   | { type: 'once'; date: string };
 
+export type PartOfDay = 'morning' | 'afternoon' | 'evening';
+
 export interface Chore {
   id: string;
   title: string;
@@ -70,6 +74,12 @@ export interface Chore {
   /** If true, a parent must approve before stars count. */
   needsApproval: boolean;
   archived: boolean;
+  /** Groups the chore on the wall; unset means any time of day. */
+  partOfDay?: PartOfDay;
+  /** One assignee per due day, rotating in assigneeIds order, instead of everyone. */
+  takeTurns?: boolean;
+  /** YYYY-MM-DD the rotation counts from (assigneeIds[0] has this day's turn). */
+  turnsFrom?: string;
 }
 
 export interface ChoreCompletion {
@@ -168,4 +178,86 @@ export interface IntegrationInfo {
   connected: boolean;
   readOnly: boolean;
   message?: string;
+}
+
+// ---- Wall extras: countdowns, timers, Zone Mode, notes, photos, weather ----
+
+export interface Countdown {
+  id: string;
+  title: string;
+  emoji: string;
+  date: string; // YYYY-MM-DD
+  /** Comes back every year (anniversaries); otherwise it disappears once past. */
+  yearly: boolean;
+}
+
+/** A countdown as Today shows it: family ones plus automatic birthdays and holidays. */
+export interface UpcomingCountdown {
+  id: string;
+  title: string;
+  emoji: string;
+  date: string;
+  daysLeft: number;
+  kind: 'family' | 'birthday' | 'holiday';
+  memberId?: string;
+}
+
+export interface KitchenTimer {
+  id: string;
+  label: string;
+  seconds: number;
+  startedAt: string;
+  endsAt: string;
+}
+
+/** A Zone Mode sprint: everyone drops what they're doing and knocks out chores. */
+export interface ZoneSession {
+  startedAt: string;
+  endsAt: string;
+  minutes: number;
+}
+
+export interface Note {
+  id: string;
+  memberId?: string;
+  at: string;
+}
+
+export interface Photo {
+  id: string;
+  type: string; // image/jpeg, image/png, image/webp
+  /** YYYY-MM-DD the photo was taken, when known. Drives "On this day". */
+  takenAt?: string;
+  addedAt: string;
+  caption?: string;
+}
+
+export interface NightHours {
+  enabled: boolean;
+  start: string; // HH:MM
+  end: string; // HH:MM
+}
+
+export interface WeatherPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface WeatherReport {
+  place: string;
+  units: 'fahrenheit' | 'celsius';
+  current: { temp: number; code: number; isDay: boolean };
+  days: { date: string; high: number; low: number; code: number; precipChance: number }[];
+  fetchedAt: string;
+}
+
+/** Settings the wall display reads (no secrets). */
+export interface WallSettings {
+  nightHours: NightHours;
+  /** Idle minutes before the photo screensaver; 0 turns it off. */
+  screensaverMinutes: number;
+  showHolidays: boolean;
+  weatherPlace?: WeatherPlace;
+  weatherUnits: 'fahrenheit' | 'celsius';
 }

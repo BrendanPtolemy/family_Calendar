@@ -7,9 +7,12 @@ import { CalendarView } from './views/Calendar';
 import { ChoresView } from './views/Chores';
 import { GroceriesView } from './views/Groceries';
 import { MealsView } from './views/Meals';
+import { NotesView } from './views/Notes';
+import { PhotosView } from './views/Photos';
 import { RewardsView } from './views/Rewards';
 import { SettingsView } from './views/Settings';
 import { TodayView } from './views/Today';
+import { Ambient, TimersBar, WeatherChip, ZoneButton, ZoneOverlay } from './wall';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: '🏠' },
@@ -18,6 +21,8 @@ const TABS = [
   { id: 'rewards', label: 'Rewards', icon: '⭐' },
   { id: 'meals', label: 'Meals', icon: '🍽️' },
   { id: 'groceries', label: 'Groceries', icon: '🛒' },
+  { id: 'notes', label: 'Notes', icon: '📝' },
+  { id: 'photos', label: 'Photos', icon: '🖼️' },
   { id: 'budget', label: 'Budget', icon: '💰' },
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ] as const;
@@ -114,7 +119,11 @@ export function App() {
       <main className="main">
         <header className="topbar">
           <Clock />
+          <WeatherChip />
+          <span className="spacer" />
           {error && <span className="offline">Offline, retrying…</span>}
+          <TimersBar />
+          <ZoneButton />
         </header>
         {tab === 'today' && <TodayView go={(t) => setTab(t as Tab)} />}
         {tab === 'calendar' && <CalendarView />}
@@ -122,9 +131,13 @@ export function App() {
         {tab === 'rewards' && <RewardsView />}
         {tab === 'meals' && <MealsView />}
         {tab === 'groceries' && <GroceriesView />}
+        {tab === 'notes' && <NotesView />}
+        {tab === 'photos' && <PhotosView />}
         {tab === 'budget' && <BudgetView />}
         {tab === 'settings' && <SettingsView />}
       </main>
+      <ZoneOverlay />
+      <Ambient />
       {pinPrompt.open && <PinPad />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>

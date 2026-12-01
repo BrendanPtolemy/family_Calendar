@@ -9,6 +9,15 @@ A Skylight-style family wall calendar for a tablet on the kitchen wall (it also 
 - **Meals**: weekly breakfast / lunch / dinner plan, and one tap to add the week's ingredients to the grocery list.
 - **Groceries**: shared list grouped by aisle, check off in the store, clear checked.
 - **Budget** (parents only): category spend and family savings goals from the budget app.
+- **Countdowns** on Today: your own (trips, parties, anniversaries) plus birthdays and holidays as they get within 60 days. Birthdays come from each person in Settings.
+- **Kitchen timers** in the top bar, shared by every screen. A finished timer chimes for a minute until someone taps it.
+- **Zone Mode** (🧹 in the top bar): a 10 to 30 minute cleanup sprint that takes over every screen with a countdown and each person's chores.
+- **Note board**: draw with a finger, pin it, and the newest note shows on Today.
+- **Photos**: parents add photos from a phone; when the wall is idle they play as a screensaver, with "On this day" photos from earlier years first.
+- **Night hours**: the wall goes dark overnight and wakes for two minutes on a tap. Night hours and the screensaver only run on devices marked as the wall display (Settings › Wall display; big screens are on by default, phones off).
+- **Weather** in the top bar from Open-Meteo (no account or key). Pick the town in Settings.
+- **Chores by time of day** (morning, afternoon, evening) and **take-turns chores** that rotate one person per due day.
+- **Backup and restore** in Settings. Paired devices and the parent PIN are never in a backup, so restoring can't lock you out.
 
 Parent-only actions (managing chores and rewards, approvals, budget, settings) are behind a PIN. The default PIN is `1234`; the app nags until it's changed. Parent mode locks itself after a few idle minutes, and the display drifts back to Today.
 
@@ -28,7 +37,7 @@ npm run build
 npm start            # serves the app and API on http://<this-computer>:8787
 ```
 
-Open that address on the tablet and "Add to Home Screen" so it runs full-screen. A small always-on box (a Raspberry Pi, an old laptop, a NAS) works well as the server. Data lives in `data/family.json`; back that file up.
+Open that address on the tablet and "Add to Home Screen" so it runs full-screen. A small always-on box (a Raspberry Pi, an old laptop, a NAS) works well as the server. Data lives in `data/family.json`, and photos and notes in `data/media/`; back both up.
 
 Configuration is in `.env` (see `.env.example`).
 
@@ -67,6 +76,7 @@ npm run typecheck
 ```
 
 - `server/` Express API, JSON-file store, chore/reward/recurrence logic (`domain.ts`), calendar feeds (`feeds.ts`)
+- `server/wall.ts` countdowns, timers, Zone Mode, notes, photos, weather and backup routes; `countdowns.ts` birthdays and holidays; `weather.ts` Open-Meteo
 - `server/integrations/budget/` the budget connector
 - `shared/types.ts` types used by both sides
 - `src/` React web app

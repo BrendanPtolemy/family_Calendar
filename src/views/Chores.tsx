@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { Chore, ChoreSchedule } from '../../shared/types';
+import type { Chore, ChoreSchedule, PartOfDay } from '../../shared/types';
 import { del, post, put } from '../api';
 import { Avatar, MemberPicker } from '../components/Avatar';
-import { ChoreCard, Progress } from '../components/ChoreCard';
+import { ChoreList, Progress } from '../components/ChoreCard';
 import { Modal } from '../components/Modal';
 import { useAction, useFamily } from '../family';
 
@@ -21,6 +21,11 @@ export function ChoresView() {
   const [editing, setEditing] = useState<Chore | 'new' | null>(null);
   const s = state!;
   const people = s.members.filter((m) => s.todayChores.some((t) => t.memberId === m.id));
+  // The server works out the rotation; today's list says whose turn it is.
+  const turnLabel = (choreId: string) => {
+    const who = member(s.todayChores.find((t) => t.chore.id === choreId)?.memberId ?? '');
+    return who ? ` (${who.name} today)` : '';
+  };
 
   return (
     <div className="view chores">
@@ -66,9 +71,7 @@ export function ChoresView() {
                 <Progress done={done} total={mine.length} color={m.color} size={62} />
               </header>
               <div className="column-body">
-                {mine.map((t) => (
-                  <ChoreCard key={t.chore.id} item={t} color={m.color} />
-                ))}
+                <ChoreList items={mine} color={m.color} />
               </div>
             </section>
           );
@@ -90,7 +93,9 @@ export function ChoresView() {
                 <span className="list-main">
                   <strong>{c.title}</strong>
                   <span className="muted">
-                    {scheduleLabel(c.schedule)} · {c.stars}⭐{c.needsApproval ? ' · parent checks' : ''}
+                    {scheduleLabel(c.schedule)}
+                    {c.partOfDay ? ` · ${c.partOfDay}` : ''} · {c.stars}⭐{c.needsApproval ? ' · parent checks' : ''}
+                    {c.takeTurns ? ` · takes turns${turnLabel(c.id)}` : ''}
                   </span>
                 </span>
                 <span className="list-avatars">
@@ -115,9 +120,11 @@ function ChoreEditor({ chore, onClose }: { chore?: Chore; onClose: () => void })
   const [assigneeIds, setAssignees] = useState<string[]>(chore?.assigneeIds ?? []);
   const [schedule, setSchedule] = useState<ChoreSchedule>(chore?.schedule ?? { type: 'daily' });
   const [needsApproval, setNeedsApproval] = useState(chore?.needsApproval ?? false);
+  const [partOfDay, setPartOfDay] = useState<PartOfDay | undefined>(chore?.partOfDay);
+  const [takeTurns, setTakeTurns] = useState(chore?.takeTurns ?? false);
 
   const save = async () => {
-    const body = { title, emoji, stars, assigneeIds, schedule, needsApproval };
+    const body = { title, emoji, stars, assigneeIds, schedule, needsApproval, partOfDay, takeTurns };
     if (await act(() => (chore ? put(`/chores/${chore.id}`, body) : post('/chores', body)), 'Saved')) onClose();
   };
   const remove = async () => {
@@ -183,6 +190,24 @@ function ChoreEditor({ chore, onClose }: { chore?: Chore; onClose: () => void })
           <span>Date</span>
           <input type="date" value={schedule.date} onChange={(e) => setSchedule({ type: 'once', date: e.target.value })} />
         </label>
+      )}
+      <label className="field">
+        <span>Time of day</span>
+        <div className="seg">
+          {([undefined, 'morning', 'afternoon', 'evening'] as const).map((p) => (
+            <button key={p ?? 'any'} type="button" className={partOfDay === p ? 'on' : ''} onClick={() => setPartOfDay(p)}>
+              {p ? p[0].toUpperCase() + p.slice(1) : 'Any time'}
+            </button>
+          ))}
+        </div>
+      </label>
+      {assigneeIds.length > 1 && (
+        <label className="check">
+          <input type="checkbox" checked={takeTurns} onChange={(e) => setTakeTurns(e.target.checked)} /> Take turns: one person each time, in the order picked
+        </label>
+      )}
+      {assigneeIds.length > 1 && takeTurns && (
+        <p className="muted small turn-order">Order: {assigneeIds.map((id) => state!.members.find((m) => m.id === id)?.name).join(' → ')}. To change it, unpick everyone and pick them again in the new order.</p>
       )}
       <label className="check">
         <input type="checkbox" checked={needsApproval} onChange={(e) => setNeedsApproval(e.target.checked)} /> A parent checks it before stars count

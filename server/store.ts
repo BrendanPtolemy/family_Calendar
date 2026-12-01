@@ -9,12 +9,19 @@ import type {
   Device,
   Chore,
   ChoreCompletion,
+  Countdown,
   GroceryItem,
+  KitchenTimer,
   Meal,
   Member,
+  NightHours,
+  Note,
+  Photo,
   Redemption,
   Reward,
   ScreenTimeUse,
+  WeatherPlace,
+  ZoneSession,
 } from '../shared/types.js';
 import { buildSeed } from './seed.js';
 
@@ -25,6 +32,12 @@ export interface Settings {
   /** True until a parent changes the default PIN. */
   pinIsDefault: boolean;
   weekStartsOn: 0 | 1;
+  nightHours: NightHours;
+  /** Idle minutes before the photo screensaver; 0 turns it off. */
+  screensaverMinutes: number;
+  showHolidays: boolean;
+  weatherPlace?: WeatherPlace;
+  weatherUnits: 'fahrenheit' | 'celsius';
 }
 
 export interface Data {
@@ -41,6 +54,29 @@ export interface Data {
   devices: Device[];
   /** Used only by the sample budget provider. */
   sample: { meals: Meal[]; groceries: GroceryItem[] };
+  countdowns: Countdown[];
+  timers: KitchenTimer[];
+  zone: ZoneSession | null;
+  /** Note board drawings; the images live in the media folder. */
+  notes: Note[];
+  /** Photo frame pictures; the images live in the media folder. */
+  photos: Photo[];
+}
+
+/** Fill in anything added since a data file (or backup) was written. */
+export function migrate(data: Data): Data {
+  data.devices ??= [];
+  data.countdowns ??= [];
+  data.timers ??= [];
+  data.zone ??= null;
+  data.notes ??= [];
+  data.photos ??= [];
+  const s = data.settings;
+  s.nightHours ??= { enabled: false, start: '21:30', end: '06:30' };
+  s.screensaverMinutes ??= 5;
+  s.showHolidays ??= true;
+  s.weatherUnits ??= 'fahrenheit';
+  return data;
 }
 
 export const newId = () => randomUUID();
@@ -60,9 +96,7 @@ export class Store {
 
   constructor(private file: string | null) {
     if (file && existsSync(file)) {
-      this.data = JSON.parse(readFileSync(file, 'utf8')) as Data;
-      // Files written before device pairing existed.
-      this.data.devices ??= [];
+      this.data = migrate(JSON.parse(readFileSync(file, 'utf8')) as Data);
     } else {
       this.data = buildSeed(new Date());
       this.flush();

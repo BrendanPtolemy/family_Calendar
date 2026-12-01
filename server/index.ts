@@ -6,6 +6,7 @@ import { DeviceAuth } from './devices.js';
 import { FeedService } from './feeds.js';
 import { createBudgetProvider } from './integrations/budget/index.js';
 import { Store } from './store.js';
+import { FileMediaStore } from './wall.js';
 
 // Minimal .env loader so there's nothing extra to install.
 if (existsSync('.env')) {
@@ -22,7 +23,8 @@ const budget = createBudgetProvider(store);
 const feeds = new FeedService(Number(process.env.CALENDAR_REFRESH_MINUTES ?? 15) * 60_000);
 const devices = new DeviceAuth(store, resolve(dirname(dataFile), 'pairing-codes.json'));
 const trustProxy = (process.env.TRUST_PROXY ?? 'loopback').split(',').map((s) => s.trim()).filter(Boolean);
-const app = createApp({ store, budget, feeds, devices, trustProxy });
+const media = new FileMediaStore(resolve(dirname(dataFile), 'media'));
+const app = createApp({ store, budget, feeds, devices, trustProxy, media });
 
 const dist = resolve('dist');
 if (process.env.NODE_ENV === 'production' && existsSync(dist)) {

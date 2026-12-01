@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import type { DeviceInfo, Member } from '../../shared/types';
-import { del, get, post, put } from '../api';
+import { useEffect, useRef, useState } from 'react';
+import type { DeviceInfo, Member, WeatherPlace } from '../../shared/types';
+import { api, del, get, post, put } from '../api';
+import { isWallDevice, setWallDevice } from '../wall';
 import { Avatar } from '../components/Avatar';
 import { Modal } from '../components/Modal';
 import { useAction, useFamily } from '../family';
@@ -135,6 +136,10 @@ export function SettingsView() {
           )}
         </section>
 
+        <WallCard />
+        <WeatherCard />
+        <BackupCard />
+
         {feeds.length > 0 && (
           <section className="card">
             <h3>Linked calendars</h3>
@@ -161,9 +166,10 @@ function MemberEditor({ member, onClose }: { member?: Member; onClose: () => voi
   const [color, setColor] = useState(member?.color ?? COLORS[4]);
   const [role, setRole] = useState(member?.role ?? 'kid');
   const [feeds, setFeeds] = useState((member?.calendarFeeds ?? []).join('\n'));
+  const [birthday, setBirthday] = useState(member?.birthday ?? '');
 
   const save = async () => {
-    const body = { name, emoji, color, role, calendarFeeds: feeds.split('\n').map((s) => s.trim()).filter(Boolean) };
+    const body = { name, emoji, color, role, birthday: birthday || undefined, calendarFeeds: feeds.split('\n').map((s) => s.trim()).filter(Boolean) };
     if (await act(() => (member ? put(`/members/${member.id}`, body) : post('/members', body)), 'Saved')) onClose();
   };
   const remove = async () => {
@@ -209,10 +215,135 @@ function MemberEditor({ member, onClose }: { member?: Member; onClose: () => voi
         </div>
       </label>
       <label className="field">
+        <span>Birthday (optional, shows a countdown on Today)</span>
+        <input type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} />
+      </label>
+      <label className="field">
         <span>Linked calendars (one iCal link per line)</span>
         <textarea rows={3} value={feeds} onChange={(e) => setFeeds(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" />
         <small className="muted">Google: Settings › your calendar › "Secret address in iCal format". iCloud: share calendar › Public. School calendars usually have an .ics link.</small>
       </label>
     </Modal>
+  );
+}
+
+function WallCard() {
+  const { state } = useFamily();
+  const act = useAction();
+  const s = state!.settings;
+  const [wall, setWall] = useState(isWallDevice());
+  const [night, setNight] = useState(s.nightHours);
+  const [saver, setSaver] = useState(s.screensaverMinutes);
+  const [holidays, setHolidays] = useState(s.showHolidays);
+  return (
+    <section className="card">
+      <h3>Wall display</h3>
+      <label className="check">
+        <input type="checkbox" checked={wall} onChange={(e) => { setWall(e.target.checked); setWallDevice(e.target.checked); }} />
+        This device is the wall display (night hours and the photo screensaver run here)
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={night.enabled} onChange={(e) => setNight({ ...night, enabled: e.target.checked })} /> Night hours: go dark overnight
+      </label>
+      {night.enabled && (
+        <div className="row">
+          <label className="field"><span>Dark from</span><input type="time" value={night.start} onChange={(e) => setNight({ ...night, start: e.target.value })} /></label>
+          <label className="field"><span>Until</span><input type="time" value={night.end} onChange={(e) => setNight({ ...night, end: e.target.value })} /></label>
+        </div>
+      )}
+      <label className="field">
+        <span>Photo screensaver after</span>
+        <select value={saver} onChange={(e) => setSaver(Number(e.target.value))}>
+          <option value={0}>Off</option>
+          {[2, 5, 10, 15, 30].map((m) => <option key={m} value={m}>{m} minutes idle</option>)}
+        </select>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={holidays} onChange={(e) => setHolidays(e.target.checked)} /> Count down to holidays
+      </label>
+      <button className="btn primary" onClick={() => act(() => put('/settings', { nightHours: night, screensaverMinutes: saver, showHolidays: holidays }), 'Saved')}>Save</button>
+    </section>
+  );
+}
+
+function WeatherCard() {
+  const { state } = useFamily();
+  const act = useAction();
+  const s = state!.settings;
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<WeatherPlace[] | null>(null);
+  const search = async () => {
+    const r = await act(() => get<WeatherPlace[]>(`/weather/search?q=${encodeURIComponent(q.trim())}`));
+    if (r) setResults(r);
+  };
+  return (
+    <section className="card">
+      <h3>Weather</h3>
+      <p className="muted small">{s.weatherPlace ? `Showing weather for ${s.weatherPlace.name}.` : 'Pick your town to show the weather in the top bar.'} From Open-Meteo, no account needed.</p>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (q.trim()) void search(); }}>
+        <input placeholder="Town or city" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn" disabled={!q.trim()}>Search</button>
+      </form>
+      {results && (
+        <div className="list">
+          {results.map((p) => (
+            <button key={`${p.latitude},${p.longitude}`} className="list-row" onClick={async () => { if (await act(() => put('/settings', { weatherPlace: p }), 'Saved')) { setResults(null); setQ(''); } }}>
+              <span className="list-main"><strong>{p.name}</strong></span>
+            </button>
+          ))}
+          {!results.length && <p className="muted">No places found.</p>}
+        </div>
+      )}
+      <div className="row">
+        <div className="seg">
+          <button className={s.weatherUnits === 'fahrenheit' ? 'on' : ''} onClick={() => act(() => put('/settings', { weatherUnits: 'fahrenheit' }))}>°F</button>
+          <button className={s.weatherUnits === 'celsius' ? 'on' : ''} onClick={() => act(() => put('/settings', { weatherUnits: 'celsius' }))}>°C</button>
+        </div>
+        {s.weatherPlace && <button className="btn danger" onClick={() => act(() => put('/settings', { weatherPlace: null }), 'Weather turned off')}>Turn off</button>}
+      </div>
+    </section>
+  );
+}
+
+function BackupCard() {
+  const { toast, refresh } = useFamily();
+  const file = useRef<HTMLInputElement>(null);
+  const download = async () => {
+    try {
+      const data = await get<unknown>('/backup');
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `family-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const restore = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!confirm('Replace everything on the calendar with this backup? Paired devices and the parent PIN stay as they are.')) return;
+      const r = await api<{ members: number; events: number; chores: number }>('POST', '/restore', data);
+      toast(`Restored ${r.members} people, ${r.events} events and ${r.chores} chores`);
+      await refresh();
+    } catch (e) {
+      toast(e instanceof SyntaxError ? "That file isn't a backup" : (e as Error).message);
+    } finally {
+      if (file.current) file.current.value = '';
+    }
+  };
+  return (
+    <section className="card">
+      <h3>Backup</h3>
+      <p className="muted small">Everything on the calendar in one file: family, events, chores, stars, rewards, countdowns and settings. Photos and notes stay in the server's data/media folder, so back that folder up too.</p>
+      <div className="row">
+        <button className="btn" onClick={download}>⬇️ Download backup</button>
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => restore(e.target.files?.[0])} />
+        <button className="btn" onClick={() => file.current?.click()}>⬆️ Restore…</button>
+      </div>
+    </section>
   );
 }

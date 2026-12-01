@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TodayChore } from '../../shared/types';
+import type { PartOfDay, TodayChore } from '../../shared/types';
 import { post } from '../api';
 import { useAction, useFamily } from '../family';
 
@@ -28,10 +28,37 @@ export function ChoreCard({ item, color }: { item: TodayChore; color: string }) 
     <button className={`chore ${status}`} style={{ '--c': color } as React.CSSProperties} onClick={toggle} aria-pressed={!!completion}>
       <span className="chore-emoji">{chore.emoji}</span>
       <span className="chore-title">{chore.title}</span>
+      {chore.takeTurns && <span className="chore-turn" title="Takes turns">🔁</span>}
       {chore.stars > 0 && <span className="chore-stars">{chore.stars}⭐</span>}
       <span className="chore-check">{status === 'pending' ? '⏳' : status === 'done' ? '✓' : ''}</span>
       {burst && <span className="burst" aria-hidden>✨⭐✨</span>}
     </button>
+  );
+}
+
+const PARTS: { id: PartOfDay | undefined; label: string }[] = [
+  { id: 'morning', label: '🌅 Morning' },
+  { id: 'afternoon', label: '☀️ Afternoon' },
+  { id: 'evening', label: '🌙 Evening' },
+  { id: undefined, label: 'Any time' },
+];
+
+/** A person's chores, grouped by part of day when any chore has one. */
+export function ChoreList({ items, color }: { items: TodayChore[]; color: string }) {
+  if (!items.some((t) => t.chore.partOfDay)) return <>{items.map((t) => <ChoreCard key={t.chore.id} item={t} color={color} />)}</>;
+  return (
+    <>
+      {PARTS.map((p) => {
+        const group = items.filter((t) => t.chore.partOfDay === p.id);
+        if (!group.length) return null;
+        return (
+          <div key={p.label} className="chore-group">
+            <span className="chore-part">{p.label}</span>
+            {group.map((t) => <ChoreCard key={t.chore.id} item={t} color={color} />)}
+          </div>
+        );
+      })}
+    </>
   );
 }
 

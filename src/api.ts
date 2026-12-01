@@ -29,9 +29,16 @@ export function onUnpaired(fn: () => void) {
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let payload: BodyInit | undefined;
+  if (body instanceof Blob) {
+    headers['Content-Type'] = body.type || 'application/octet-stream';
+    payload = body;
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    payload = JSON.stringify(body);
+  }
   if (parentToken) headers['x-parent-token'] = parentToken;
-  const res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`/api${path}`, { method, headers, body: payload });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && data.code === 'pair') {
@@ -51,3 +58,6 @@ export const post = <T,>(p: string, b: unknown = {}) => api<T>('POST', p, b);
 export const put = <T,>(p: string, b: unknown) => api<T>('PUT', p, b);
 export const patch = <T,>(p: string, b: unknown) => api<T>('PATCH', p, b);
 export const del = <T,>(p: string) => api<T>('DELETE', p);
+
+/** POST a picture as the raw request body. */
+export const upload = <T,>(p: string, blob: Blob) => api<T>('POST', p, blob);
